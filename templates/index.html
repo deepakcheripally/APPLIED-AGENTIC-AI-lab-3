@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prompt Chaining Summarizer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="brand">
+                <div class="brand-icon">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1>Prompt Chaining Summarizer</h1>
+                    <p class="subtitle">Multi-stage sequential LLM processing powered by local Ollama</p>
+                </div>
+            </div>
+            <div class="status-pill" id="ollamaStatus">
+                <span class="status-dot"></span>
+                <span id="statusText">Checking Ollama...</span>
+            </div>
+        </header>
+
+        <!-- Workflow Visual Concept Banner -->
+        <div class="workflow-banner">
+            <div class="workflow-step-mini">
+                <span class="step-num">Input</span>
+                <span class="step-lbl">Long Text</span>
+            </div>
+            <div class="workflow-arrow">→</div>
+            <div class="workflow-step-mini">
+                <span class="step-num">Step 1</span>
+                <span class="step-lbl">Key Points</span>
+            </div>
+            <div class="workflow-arrow">→</div>
+            <div class="workflow-step-mini">
+                <span class="step-num">Step 2</span>
+                <span class="step-lbl">Draft Summary</span>
+            </div>
+            <div class="workflow-arrow">→</div>
+            <div class="workflow-step-mini">
+                <span class="step-num">Step 3</span>
+                <span class="step-lbl">Refine & Format</span>
+            </div>
+            <div class="workflow-arrow">→</div>
+            <div class="workflow-step-mini highlight">
+                <span class="step-num">Output</span>
+                <span class="step-lbl">Final Summary</span>
+            </div>
+        </div>
+
+        <!-- Main Layout -->
+        <main class="main-grid">
+            <!-- Left / Top: Input Section -->
+            <section class="input-section card">
+                <div class="card-header">
+                    <h2>Input Text</h2>
+                    <div class="header-actions">
+                        <button type="button" class="btn btn-ghost" id="sampleBtn" title="Load sample AI article">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                            Sample Text
+                        </button>
+                        <button type="button" class="btn btn-ghost" id="clearBtn" title="Clear text area">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                            Clear
+                        </button>
+                    </div>
+                </div>
+
+                <div class="textarea-wrapper">
+                    <textarea 
+                        id="textInput" 
+                        placeholder="Paste or write a long article, paragraph, or essay here to summarize through prompt chaining..." 
+                        rows="12"
+                    ></textarea>
+                    <div class="char-count" id="charCount">0 characters | 0 words</div>
+                </div>
+
+                <!-- Model Configuration & Trigger -->
+                <div class="controls-row">
+                    <div class="model-select-box">
+                        <label for="modelInput">Ollama Model:</label>
+                        <div class="input-with-list">
+                            <input 
+                                type="text" 
+                                id="modelInput" 
+                                value="llama3" 
+                                list="installedModelsList"
+                                placeholder="llama3, llama3.2, mistral..."
+                            />
+                            <datalist id="installedModelsList">
+                                <option value="llama3">
+                                <option value="llama3.2">
+                                <option value="llama3.2:1b">
+                                <option value="mistral">
+                                <option value="phi3">
+                                <option value="gemma2">
+                            </datalist>
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn btn-primary" id="summarizeBtn">
+                        <span class="btn-icon">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                        </span>
+                        <span class="btn-text">Summarize</span>
+                    </button>
+                </div>
+
+                <!-- Error Alert Box -->
+                <div class="alert-box error" id="errorBox" style="display: none;">
+                    <div class="alert-icon">⚠️</div>
+                    <div class="alert-message" id="errorMessage"></div>
+                </div>
+            </section>
+
+            <!-- Loading & Step Progress Section -->
+            <section class="progress-section card" id="progressSection" style="display: none;">
+                <div class="progress-header">
+                    <div class="spinner"></div>
+                    <div class="progress-title-block">
+                        <h3 id="progressTitle">Executing Prompt Chain...</h3>
+                        <p class="progress-subtitle" id="progressSubtitle">Please wait while the local LLM processes each stage.</p>
+                    </div>
+                </div>
+
+                <div class="progress-steps-track">
+                    <div class="progress-step-item" id="trackStep1">
+                        <div class="step-circle">1</div>
+                        <div class="step-desc">
+                            <strong>Step 1: Extract Key Points</strong>
+                            <small>Finding core insights</small>
+                        </div>
+                    </div>
+                    <div class="progress-step-item" id="trackStep2">
+                        <div class="step-circle">2</div>
+                        <div class="step-desc">
+                            <strong>Step 2: Draft Summary</strong>
+                            <small>Synthesizing points</small>
+                        </div>
+                    </div>
+                    <div class="progress-step-item" id="trackStep3">
+                        <div class="step-circle">3</div>
+                        <div class="step-desc">
+                            <strong>Step 3: Refine & Format</strong>
+                            <small>Polishing language</small>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Results Output Section -->
+            <section class="results-section" id="resultsSection" style="display: none;">
+                
+                <!-- Step 1 Card: Important Points -->
+                <div class="result-card card">
+                    <div class="result-card-header step1-accent">
+                        <div class="badge-group">
+                            <span class="step-badge step1-badge">Step 1</span>
+                            <h3>Important Points Extracted</h3>
+                        </div>
+                        <button class="copy-btn btn-ghost" onclick="copyText('step1Output', this)">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                            Copy
+                        </button>
+                    </div>
+                    <p class="step-prompt-note">Prompt 1 instruction: <em>"Extract the 4 to 6 most important key points as concise bullet points."</em></p>
+                    <div class="result-body formatted-text" id="step1Output"></div>
+                </div>
+
+                <!-- Step 2 Card: Draft Summary -->
+                <div class="result-card card">
+                    <div class="result-card-header step2-accent">
+                        <div class="badge-group">
+                            <span class="step-badge step2-badge">Step 2</span>
+                            <h3>Draft Summary (From Points)</h3>
+                        </div>
+                        <button class="copy-btn btn-ghost" onclick="copyText('step2Output', this)">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                            Copy
+                        </button>
+                    </div>
+                    <p class="step-prompt-note">Prompt 2 instruction: <em>"Based ONLY on extracted key points, write a coherent draft summary."</em></p>
+                    <div class="result-body formatted-text" id="step2Output"></div>
+                </div>
+
+                <!-- Step 3 Card: Final Summary -->
+                <div class="result-card card highlight-card">
+                    <div class="result-card-header step3-accent">
+                        <div class="badge-group">
+                            <span class="step-badge step3-badge">Step 3 (Final)</span>
+                            <h3>Final Polished Summary</h3>
+                        </div>
+                        <button class="copy-btn btn-primary-sm" onclick="copyText('step3Output', this)">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                            Copy Final
+                        </button>
+                    </div>
+                    <p class="step-prompt-note">Prompt 3 instruction: <em>"Improve clarity, flow, tone, and conciseness for a crisp final version."</em></p>
+                    <div class="result-body formatted-text final-text" id="step3Output"></div>
+                </div>
+
+                <!-- Original Text Reference Accordion -->
+                <details class="original-text-details card">
+                    <summary>View Original Submitted Text</summary>
+                    <div class="original-text-content" id="originalTextOutput"></div>
+                </details>
+            </section>
+
+            <!-- Explanation & Architecture Box -->
+            <section class="info-section card">
+                <h3>💡 How Prompt Chaining Works</h3>
+                <p>
+                    Instead of asking an LLM to produce a final summary in a single massive prompt, <strong>Prompt Chaining</strong> breaks the cognitive task into smaller, modular steps:
+                </p>
+                <div class="chain-diagram-box">
+                    <code>
+Input Text ──▶ [Prompt 1: Extract Key Points] ──▶ Important Points
+                    │
+                    ▼
+[Prompt 2: Synthesize Points] ──▶ Draft Summary
+                    │
+                    ▼
+[Prompt 3: Polish & Format] ──▶ Final Polished Summary
+                    </code>
+                </div>
+                <div class="benefits-grid">
+                    <div class="benefit-item">
+                        <strong>🎯 Higher Accuracy</strong>
+                        <p>Prevents hallucinations by anchoring the draft to extracted factual points.</p>
+                    </div>
+                    <div class="benefit-item">
+                        <strong>🔍 Step-by-Step Transparency</strong>
+                        <p>You can inspect and debug what the LLM understood at each intermediate stage.</p>
+                    </div>
+                    <div class="benefit-item">
+                        <strong>✨ Superior Writing Quality</strong>
+                        <p>Separating content extraction from linguistic polishing yields crisper summaries.</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="app-footer">
+            <p>Prompt Chaining Summarizer • Built with Python, Flask, and Ollama</p>
+        </footer>
+    </div>
+
+    <script>
+        // Sample paragraph about Artificial Intelligence for immediate testing
+        const SAMPLE_TEXT = `Artificial Intelligence (AI) has rapidly transitioned from a theoretical computer science discipline into one of the most transformative technologies of the 21st century. At its core, AI refers to computational systems engineered to perform tasks that traditionally require human cognitive capabilities, such as visual perception, natural language understanding, pattern recognition, and multi-step decision-making. 
+
+Modern advances in machine learning, particularly deep neural networks and transformer architectures, have enabled models to analyze massive datasets, automate complex analytical workflows, and generate human-like text and media. In healthcare, machine learning algorithms assist radiologists in detecting anomalies in medical scans earlier and with higher precision. In finance, automated algorithms identify fraudulent transactions within milliseconds and assist with risk modeling. Furthermore, autonomous vehicles rely on continuous computer vision streams and predictive algorithms to safely navigate dynamic urban environments.
+
+However, the widespread deployment of AI also introduces significant ethical and societal challenges that require careful governance. Critical issues include algorithmic bias in automated hiring or lending tools, privacy concerns regarding large-scale data collection, potential workforce displacement across knowledge-based sectors, and the existential need for alignment and safety verification. As artificial intelligence continues to evolve toward higher autonomy, creating interdisciplinary regulatory frameworks and robust evaluation standards will be paramount to ensure that AI systems remain beneficial, safe, and transparent for society.`;
+
+        const textInput = document.getElementById('textInput');
+        const charCount = document.getElementById('charCount');
+        const sampleBtn = document.getElementById('sampleBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const summarizeBtn = document.getElementById('summarizeBtn');
+        const modelInput = document.getElementById('modelInput');
+        const errorBox = document.getElementById('errorBox');
+        const errorMessage = document.getElementById('errorMessage');
+        const progressSection = document.getElementById('progressSection');
+        const resultsSection = document.getElementById('resultsSection');
+        const ollamaStatus = document.getElementById('ollamaStatus');
+        const statusText = document.getElementById('statusText');
+
+        // Update word and character counts
+        function updateCounts() {
+            const val = textInput.value;
+            const chars = val.length;
+            const words = val.trim() ? val.trim().split(/\s+/).length : 0;
+            charCount.textContent = `${chars.toLocaleString()} characters | ${words.toLocaleString()} words`;
+        }
+
+        textInput.addEventListener('input', updateCounts);
+
+        sampleBtn.addEventListener('click', () => {
+            textInput.value = SAMPLE_TEXT;
+            updateCounts();
+            hideError();
+        });
+
+        clearBtn.addEventListener('click', () => {
+            textInput.value = '';
+            updateCounts();
+            resultsSection.style.display = 'none';
+            progressSection.style.display = 'none';
+            hideError();
+        });
+
+        function showError(msg) {
+            errorMessage.innerHTML = msg;
+            errorBox.style.display = 'flex';
+        }
+
+        function hideError() {
+            errorBox.style.display = 'none';
+            errorMessage.innerHTML = '';
+        }
+
+        // Check Ollama connection on page load
+        async function checkOllama() {
+            try {
+                const res = await fetch('/api/models');
+                const data = await res.json();
+                if (data.running) {
+                    ollamaStatus.classList.add('online');
+                    statusText.textContent = `Ollama Online (${data.models.length} models)`;
+                    
+                    // Auto-select first available model if current is not in list
+                    if (data.models.length > 0) {
+                        const datalist = document.getElementById('installedModelsList');
+                        datalist.innerHTML = '';
+                        data.models.forEach(m => {
+                            const opt = document.createElement('option');
+                            opt.value = m;
+                            datalist.appendChild(opt);
+                        });
+                    }
+                } else {
+                    ollamaStatus.classList.add('offline');
+                    statusText.textContent = 'Ollama Offline';
+                }
+            } catch (err) {
+                ollamaStatus.classList.add('offline');
+                statusText.textContent = 'Ollama Offline';
+            }
+        }
+
+        // Copy text to clipboard utility
+        function copyText(elementId, btn) {
+            const el = document.getElementById(elementId);
+            const text = el.innerText;
+            navigator.clipboard.writeText(text).then(() => {
+                const originalHtml = btn.innerHTML;
+                btn.innerHTML = '✓ Copied!';
+                btn.classList.add('copied');
+                setTimeout(() => {
+                    btn.innerHTML = originalHtml;
+                    btn.classList.remove('copied');
+                }, 2000);
+            });
+        }
+
+        // Format Markdown-like bullet points to clean HTML
+        function formatOutput(raw) {
+            if (!raw) return '';
+            // Escape basic HTML
+            let escaped = raw
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+            
+            // Format bold **text**
+            escaped = escaped.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            
+            // Format linebreaks
+            return escaped.replace(/\n/g, '<br>');
+        }
+
+        // Run prompt chaining summarization
+        summarizeBtn.addEventListener('click', async () => {
+            const text = textInput.value.trim();
+            const model = modelInput.value.trim() || 'llama3';
+
+            if (!text) {
+                showError('Please paste or write some text before summarizing, or click "Sample Text".');
+                return;
+            }
+
+            hideError();
+            resultsSection.style.display = 'none';
+            progressSection.style.display = 'block';
+            summarizeBtn.disabled = true;
+
+            // Animate progress simulation across steps
+            const step1Track = document.getElementById('trackStep1');
+            const step2Track = document.getElementById('trackStep2');
+            const step3Track = document.getElementById('trackStep3');
+
+            step1Track.className = 'progress-step-item active';
+            step2Track.className = 'progress-step-item';
+            step3Track.className = 'progress-step-item';
+
+            document.getElementById('progressTitle').textContent = 'Step 1: Extracting Important Points...';
+
+            const stepTimer = setTimeout(() => {
+                step1Track.className = 'progress-step-item completed';
+                step2Track.className = 'progress-step-item active';
+                document.getElementById('progressTitle').textContent = 'Step 2: Drafting Summary from Points...';
+            }, 3000);
+
+            const stepTimer2 = setTimeout(() => {
+                step2Track.className = 'progress-step-item completed';
+                step3Track.className = 'progress-step-item active';
+                document.getElementById('progressTitle').textContent = 'Step 3: Refining & Formatting Final Summary...';
+            }, 7000);
+
+            try {
+                const response = await fetch('/api/summarize', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: text, model: model })
+                });
+
+                clearTimeout(stepTimer);
+                clearTimeout(stepTimer2);
+
+                const data = await response.json();
+
+                if (!response.ok || !data.success) {
+                    throw new Error(data.error || 'Failed to complete summarization chain.');
+                }
+
+                // Fill outputs
+                document.getElementById('step1Output').innerHTML = formatOutput(data.step1_points);
+                document.getElementById('step2Output').innerHTML = formatOutput(data.step2_draft);
+                document.getElementById('step3Output').innerHTML = formatOutput(data.step3_final);
+                document.getElementById('originalTextOutput').textContent = data.original_text;
+
+                progressSection.style.display = 'none';
+                resultsSection.style.display = 'flex';
+
+                // Smooth scroll to results
+                resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+            } catch (err) {
+                clearTimeout(stepTimer);
+                clearTimeout(stepTimer2);
+                progressSection.style.display = 'none';
+                showError(err.message || 'An error occurred while connecting to Ollama.');
+            } finally {
+                summarizeBtn.disabled = false;
+            }
+        });
+
+        // Initialize counts and Ollama status on load
+        updateCounts();
+        checkOllama();
+    </script>
+</body>
+</html>
